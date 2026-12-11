@@ -22,7 +22,7 @@ set -euo pipefail
 red='\033[0;31m'
 green='\033[0;32m'
 yellow='\033[0;33m'
-blue='\033[0;34m'
+cyan='\033[0;36m'
 plain='\033[0m'
 
 WRAPPER_PATH="/usr/local/bin/ufw"
@@ -130,9 +130,75 @@ fi
 
 red='\033[0;31m'
 green='\033[0;32m'
-blue='\033[0;34m'
+cyan='\033[0;36m'
 yellow='\033[0;33m'
 plain='\033[0m'
+
+# 将系统原生 ufw 的常见英文输出统一汉化为简体中文
+translate_ufw_output() {
+    sed -E \
+        -e 's/^Status: active/状态：运行中 (已启用)/g' \
+        -e 's/^Status: inactive/状态：未启用 (已关闭)/g' \
+        -e 's/^Logging: on \(([^)]+)\)/日志：开启 (\1)/g' \
+        -e 's/^Logging: off/日志：关闭/g' \
+        -e 's/^Default: /默认策略：/g' \
+        -e 's/deny \(incoming\)/拒绝 (入站)/g' \
+        -e 's/allow \(incoming\)/允许 (入站)/g' \
+        -e 's/reject \(incoming\)/驳回 (入站)/g' \
+        -e 's/allow \(outgoing\)/允许 (出站)/g' \
+        -e 's/deny \(outgoing\)/拒绝 (出站)/g' \
+        -e 's/reject \(outgoing\)/驳回 (出站)/g' \
+        -e 's/disabled \(routed\)/禁用 (路由)/g' \
+        -e 's/allow \(routed\)/允许 (路由)/g' \
+        -e 's/deny \(routed\)/拒绝 (路由)/g' \
+        -e 's/^New profiles: skip/新配置文件：跳过/g' \
+        -e 's/^New profiles: /新配置文件：/g' \
+        -e 's/^([[:space:]]*)To([[:space:]]+)Action([[:space:]]+)From/\1目标端口\2动作\3来源/g' \
+        -e 's/ALLOW IN/允许入站/g' \
+        -e 's/ALLOW OUT/允许出站/g' \
+        -e 's/ALLOW FWD/允许转发/g' \
+        -e 's/DENY IN/拒绝入站/g' \
+        -e 's/DENY OUT/拒绝出站/g' \
+        -e 's/DENY FWD/拒绝转发/g' \
+        -e 's/REJECT IN/驳回入站/g' \
+        -e 's/REJECT OUT/驳回出站/g' \
+        -e 's/LIMIT IN/限速入站/g' \
+        -e 's/LIMIT OUT/限速出站/g' \
+        -e 's/([[:space:]])ALLOW([[:space:]]|$)/\1允许\2/g' \
+        -e 's/([[:space:]])DENY([[:space:]]|$)/\1拒绝\2/g' \
+        -e 's/([[:space:]])REJECT([[:space:]]|$)/\1驳回\2/g' \
+        -e 's/([[:space:]])LIMIT([[:space:]]|$)/\1限速\2/g' \
+        -e 's/Anywhere \(v6\)/任何位置 (IPv6)/g' \
+        -e 's/Anywhere/任何位置/g' \
+        -e 's/\(v6\)/(IPv6)/g' \
+        -e 's/^Rules updated \(v6\)/规则已更新 (IPv6)/g' \
+        -e 's/^Rules updated/规则已更新/g' \
+        -e 's/^Rule updated \(v6\)/规则已更新 (IPv6)/g' \
+        -e 's/^Rule updated/规则已更新/g' \
+        -e 's/^Rule added \(v6\)/规则已添加 (IPv6)/g' \
+        -e 's/^Rule added/规则已添加/g' \
+        -e 's/^Skipping adding existing rule \(v6\)/规则已存在，已跳过 (IPv6)/g' \
+        -e 's/^Skipping adding existing rule/规则已存在，已跳过/g' \
+        -e 's/^Rule deleted \(v6\)/规则已删除 (IPv6)/g' \
+        -e 's/^Rule deleted/规则已删除/g' \
+        -e 's/^Could not delete non-existent rule \(v6\)/无法删除不存在的规则 (IPv6)/g' \
+        -e 's/^Could not delete non-existent rule/无法删除不存在的规则/g' \
+        -e 's/^Firewall is active and enabled on system startup/防火墙已启用，并已设置为开机自启/g' \
+        -e 's/^Firewall stopped and disabled on system startup/防火墙已禁用，并已取消开机自启/g' \
+        -e 's/^Firewall reloaded/防火墙规则已重载/g' \
+        -e 's/^Firewall not enabled \(skipping reload\)/防火墙未启用（已跳过重载）/g' \
+        -e 's/^WARN:/警告：/g' \
+        -e 's/^ERROR:/错误：/g'
+}
+
+run_ufw_cn() {
+    local output rc=0
+    output="$("$REAL_UFW" "$@" 2>&1)" || rc=$?
+    if [[ -n "$output" ]]; then
+        echo "$output" | translate_ufw_output
+    fi
+    return "$rc"
+}
 
 # 综合识别当前 SSH 端口（防止自定义 SSH 端口启用防火墙后失联）
 detect_ssh_ports() {
@@ -222,11 +288,11 @@ install_firewall() {
         # 放行基础必要端口（自动兼容自定义 SSH 端口，防止失联）
         "$REAL_UFW" allow ssh >/dev/null 2>&1 || true
         ensure_ssh_ports_allowed
-        "$REAL_UFW" allow http
-        "$REAL_UFW" allow https
+        run_ufw_cn allow http
+        run_ufw_cn allow https
 
         # 启用防火墙
-        "$REAL_UFW" --force enable
+        run_ufw_cn --force enable
     fi
 }
 
@@ -257,10 +323,10 @@ open_ports() {
         if [[ "$port" == *-* ]]; then
             start_port="${port%-*}"
             end_port="${port#*-}"
-            "$REAL_UFW" allow "${start_port}:${end_port}/tcp"
-            "$REAL_UFW" allow "${start_port}:${end_port}/udp"
+            run_ufw_cn allow "${start_port}:${end_port}/tcp"
+            run_ufw_cn allow "${start_port}:${end_port}/udp"
         else
-            "$REAL_UFW" allow "$port"
+            run_ufw_cn allow "$port"
         fi
     done
 
@@ -280,10 +346,10 @@ open_ports() {
 
 # 4. 删除端口规则（移植自 3x-ui delete_ports，修复按编号批量删除时的序号漂移 Bug）
 delete_ports() {
-    echo -e "${blue}当前 UFW 规则列表：${plain}"
+    echo -e "${cyan}当前 UFW 规则列表：${plain}"
     local numbered_out
     numbered_out="$("$REAL_UFW" status numbered 2>/dev/null || true)"
-    echo "$numbered_out"
+    echo "$numbered_out" | translate_ufw_output
     echo ""
 
     echo "请选择删除方式："
@@ -336,7 +402,7 @@ delete_ports() {
                 fi
             fi
 
-            if "$REAL_UFW" --force delete "$rule_number"; then
+            if run_ufw_cn --force delete "$rule_number"; then
                 echo -e "${green}已删除规则编号 ${rule_number}。${plain}"
             else
                 echo -e "${red}删除规则编号 ${rule_number} 失败。${plain}"
@@ -398,10 +464,21 @@ delete_ports() {
     fi
 }
 
-# 5. 启用防火墙（自动确保当前 SSH 端口已放行防失联）
+# 5. 启用防火墙（自动确保当前 SSH 端口已放行，中文确认防失联）
 enable_firewall() {
     ensure_ssh_ports_allowed
-    "$REAL_UFW" enable
+    local confirm
+    read -rp "此操作可能会影响现有 SSH 连接（已自动放行当前 SSH 端口），是否确认启用防火墙？[y/N]: " confirm
+    if [[ "$confirm" =~ ^[Yy]$ ]]; then
+        run_ufw_cn --force enable
+    else
+        echo -e "${yellow}已取消启用防火墙。${plain}"
+    fi
+}
+
+# 6. 禁用防火墙
+disable_firewall() {
+    run_ufw_cn disable
 }
 
 # 8. 卸载本菜单脚本（还原原生 ufw）
@@ -413,7 +490,7 @@ uninstall_menu() {
     if [[ "$confirm" =~ ^[Yy]$ ]]; then
         rm -f "$WRAPPER_SELF"
         echo -e "${green}卸载完成！系统原生 ufw 已还原。${plain}"
-        echo -e "提示：当前终端可执行 ${blue}hash -r${plain} 刷新命令缓存。"
+        echo -e "提示：当前终端可执行 ${cyan}hash -r${plain} 刷新命令缓存。"
         exit 0
     else
         echo "已取消。"
@@ -424,7 +501,7 @@ uninstall_menu() {
 firewall_menu() {
     while true; do
         echo ""
-        echo -e "${blue}========== UFW 防火墙管理菜单 (3x-ui 中文移植版) ==========${plain}"
+        echo -e "${cyan}========== UFW 防火墙管理菜单 (3x-ui 中文移植版) ==========${plain}"
         echo -e "${green}\t1.${plain} ${green}安装${plain}并初始化防火墙"
         echo -e "${green}\t2.${plain} 端口规则列表 [带编号]"
         echo -e "${green}\t3.${plain} ${green}开放${plain}端口 (支持批量 80,443 或范围 400-500)"
@@ -434,7 +511,7 @@ firewall_menu() {
         echo -e "${green}\t7.${plain} 防火墙详细状态"
         echo -e "${green}\t8.${plain} ${yellow}卸载${plain}本菜单脚本 (还原原生 ufw)"
         echo -e "${green}\t0.${plain} 退出"
-        echo -e "${blue}===========================================================${plain}"
+        echo -e "${cyan}===========================================================${plain}"
         local choice
         read -rp "请选择操作 [0-8]: " choice
         case "$choice" in
@@ -445,7 +522,7 @@ firewall_menu() {
                 install_firewall
                 ;;
             2)
-                "$REAL_UFW" status numbered
+                run_ufw_cn status numbered
                 ;;
             3)
                 open_ports
@@ -457,10 +534,10 @@ firewall_menu() {
                 enable_firewall
                 ;;
             6)
-                "$REAL_UFW" disable
+                disable_firewall
                 ;;
             7)
-                "$REAL_UFW" status verbose
+                run_ufw_cn status verbose
                 ;;
             8)
                 uninstall_menu
@@ -490,9 +567,9 @@ check_path_priority() {
 }
 
 main() {
-    echo -e "${blue}===========================================================${plain}"
+    echo -e "${cyan}===========================================================${plain}"
     echo -e "     UFW 防火墙中文管理脚本 (移植自 MHSanaei/3x-ui)"
-    echo -e "${blue}===========================================================${plain}"
+    echo -e "${cyan}===========================================================${plain}"
     check_root
     install_ufw_pkg
     deploy_wrapper
@@ -500,8 +577,8 @@ main() {
     echo ""
     echo -e "${green}安装完成！${plain}（安装阶段未擅自启用防火墙，不影响当前 SSH 连接）"
     echo -e "现在直接输入 ${green}ufw${plain} 回车即可进入中文防火墙管理菜单。"
-    echo -e "若当前终端未立即生效，请先执行一次 ${blue}hash -r${plain} 后再输入 ${green}ufw${plain}。"
-    echo -e "带参数命令（如 ${blue}ufw status${plain}）仍原样透传给系统原生 ufw。"
+    echo -e "若当前终端未立即生效，请先执行一次 ${cyan}hash -r${plain} 后再输入 ${green}ufw${plain}。"
+    echo -e "带参数命令（如 ${cyan}ufw status${plain}）仍原样透传给系统原生 ufw。"
 }
 
 main "$@"
