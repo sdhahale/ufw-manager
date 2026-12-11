@@ -11,6 +11,11 @@
 curl -fsSL https://raw.githubusercontent.com/sdhahale/ufw-manager/main/install-ufw-menu.sh | sudo bash
 ```
 
+**使用 `curl`（推荐）网络受限：**
+```bash
+curl -fsSL https://v6.gh-proxy.org/https://raw.githubusercontent.com/sdhahale/ufw-manager/main/install-ufw-menu.sh | sudo bash
+```
+
 **使用 `wget`：**
 ```bash
 wget -qO- https://raw.githubusercontent.com/sdhahale/ufw-manager/main/install-ufw-menu.sh | sudo bash
